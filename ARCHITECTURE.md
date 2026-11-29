@@ -20,7 +20,7 @@ Documento transversal (no cambia por feature/iteración). Complementa a [`AGENTS
 **Dentro de alcance:**
 - Alta y consulta detallada de piezas físicas con control de unicidad de `codigoInventario` y validaciones de dominio/DTO.
 - Carga y asociación de múltiples digitalizaciones por pieza física con validación de URLs HTTP/HTTPS.
-- Gestión de tags dinámicos en tiempo de ejecución (`POST`, `GET`, `DELETE /api/v1/tags`) y asociación N:M a digitalizaciones (`POST /api/v1/digitalizaciones/{id}/tags`).
+- Gestión completa de tags dinámicos en tiempo de ejecución (`GET`, `POST`, `PUT`, `DELETE /api/v1/tags`) y asociación N:M a digitalizaciones (`POST /api/v1/digitalizaciones/{id}/tags`).
 - Búsqueda avanzada paginada y ordenada determinísticamente de piezas físicas (`GET /api/v1/piezas-fisicas/buscar`) combinando término libre, rango de fechas y tag asociado a sus digitalizaciones.
 - Canal de consulta mediante Bot de Telegram (`/start`, `/ayuda`, `/buscar <termino> [tag:<tag>] [p:<n>]`) activable por configuración (`telegram.bot.enabled`).
 - Manejo centralizado de errores (`GlobalExceptionHandler`) con payload homogéneo `{"error": "..."}`.
@@ -136,8 +136,8 @@ classDiagram
 
 ## 8. Preguntas abiertas / próximos pasos
 
-- **Integración final de ramas en `main`:** Unificar los últimos commits de mejora de PR #18 (`PaginaResponseDTO`, `ArchivoDigitalMapper`, `DELETE /api/v1/tags/{id}` y `ArchivoDigitalIntegracionTest`) con PR #19 (Bot de Telegram), adaptando `TelegramCommandDispatcher` y `TelegramMessageFormatter` al contrato estable `PaginaResponseDTO`.
-- **Validación en PostgreSQL y despliegue en Render (Issue #12):** Probar el perfil `postgres` end-to-end contra una instancia real de PostgreSQL (incluyendo paginación con orden determinístico y `PiezaFisicaSpecifications`) y configurar las variables de entorno en Render.
+- **Validación en PostgreSQL y despliegue en Render (Issue #12):** Probar el perfil `postgres` end-to-end contra una instancia real de PostgreSQL (incluyendo `PiezaFisicaSpecifications` paginada) y configurar las variables de entorno en Render.
+- **Mejoras técnicas opcionales:** Incorporar orden por defecto determinístico en `@PageableDefault`, encapsular `Page` en un `PaginaResponseDTO` y extraer los mappers de DTO a una clase dedicada (Sub-Issue #13).
 - **Extras opcionales del backlog:** Evaluar el avance de carga masiva por CSV (Issue #9) e integración con APIs de terceros de OCR / etiquetado automático (Issue #10) según disponibilidad del equipo.
 
 ## 9. Referencias
