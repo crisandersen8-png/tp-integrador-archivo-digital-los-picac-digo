@@ -23,8 +23,8 @@ La API constituye el núcleo de servicios del backend monolítico en Spring Boot
 | **Producción** | `http://<host>:<puerto>/api/v1` | Entorno productivo con PostgreSQL. |
 
 **Clientes de la API:**
-- **Administrador / Archivista:** Altas, modificaciones y bajas de piezas físicas, carga de recursos digitales y administración de tags.
-- **Bot de Telegram:** Servicio consumidor que realiza búsquedas de recursos digitales y consulta información de las piezas físicas para usuarios finales.
+- **Administrador / Archivista:** Altas y consultas de piezas físicas, carga de recursos digitales y administración completa de tags (`GET`, `POST`, `PUT`, `DELETE`).
+- **Bot de Telegram:** Adaptador de presentación que consume `DisponibilizacionController` para realizar búsquedas paginadas de piezas físicas para usuarios finales.
 
 ### Documentación Interactiva (Swagger UI)
 Con la aplicación ejecutándose en local, se puede acceder a la documentación interactiva y probar todos los endpoints desde:
@@ -37,12 +37,12 @@ Con la aplicación ejecutándose en local, se puede acceder a la documentación 
 
 | Código | Estado | Significado en este dominio |
 |---|---|---|
-| `200` | OK | Consulta o actualización exitosa de piezas, digitalizaciones o tags. |
+| `200` | OK | Consulta, renombrado de tag o asociación exitosa. |
 | `201` | Created | Registro exitoso de una pieza física, digitalización o tag. |
-| `204` | No Content | Eliminación exitosa (o desasociación de tag) sin contenido de retorno. |
-| `400` | Bad Request | Falla en validaciones de entrada (`@Valid`), datos malformados o parámetros inválidos. |
+| `204` | No Content | Eliminación exitosa de un tag sin contenido de retorno. |
+| `400` | Bad Request | Falla en validaciones de entrada (`@Valid`), datos malformados o parámetros inválidos (ej. URL no HTTP/HTTPS o `fechaDesde > fechaHasta`). |
 | `404` | Not Found | Pieza física, digitalización o tag no encontrado por su identificador. |
-| `409` | Conflict | Violación de restricciones únicas (ej. `codigoInventario` o nombre de `Tag` duplicado). |
+| `409` | Conflict | Violación de restricciones únicas (ej. `codigoInventario` o nombre de `Tag` duplicado, incluso en concurrencia). |
 | `500` | Internal Server Error | Excepción inesperada del servidor. |
 
 ---
@@ -65,7 +65,7 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
 | Método | Endpoint | Descripción | Request DTO | Response DTO | Código |
 |---|---|---|---|---|---|
 | `POST` | `/api/v1/piezas-fisicas` | Registrar nueva pieza física | `PiezaFisicaCreateRequestDTO` | `PiezaFisicaResponseDTO` | 201 |
-| `GET` | `/api/v1/piezas-fisicas/{id}` | Obtener detalle de pieza con sus digitalizaciones | - | `PiezaFisicaDetalleResponseDTO` | 200 |
+| `GET` | `/api/v1/piezas-fisicas/{id}` | Obtener detalle de pieza con sus digitalizaciones y tags | - | `PiezaFisicaDetalleResponseDTO` | 200 |
 
 ### 5.2. Módulo de Digitalizaciones
 | Método | Endpoint | Descripción | Request DTO | Response DTO | Código |
@@ -76,8 +76,10 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
 ### 5.3. Módulo de Tags (Catalogación Dinámica)
 | Método | Endpoint | Descripción | Request DTO | Response DTO | Código |
 |---|---|---|---|---|---|
-| `POST` | `/api/v1/tags` | Crear nuevo tag en tiempo de ejecución | `TagCreateRequestDTO` | `TagResponseDTO` | 201 |
 | `GET` | `/api/v1/tags` | Listar todos los tags del sistema | - | `List<TagResponseDTO>` | 200 |
+| `POST` | `/api/v1/tags` | Crear nuevo tag en tiempo de ejecución | `TagCreateRequestDTO` | `TagResponseDTO` | 201 |
+| `PUT` | `/api/v1/tags/{id}` | Renombrar un tag existente del catálogo | `TagCreateRequestDTO` | `TagResponseDTO` | 200 |
+| `DELETE` | `/api/v1/tags/{id}` | Eliminar un tag del catálogo (desasociándolo previamente de sus digitalizaciones) | - | - | 204 |
 
 ### 5.4. Módulo de Disponibilización (Búsquedas para Bot de Telegram y Clientes)
 | Método | Endpoint | Descripción | Parámetros Query | Response DTO | Código |
@@ -91,7 +93,7 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
 ### 6.1. Registrar Pieza Física
 
 - **Endpoint:** `POST /api/v1/piezas-fisicas`
-- **Descripción:** Da de alta un bien cultural en el acervo patrimonial.
+- **Descripción:** Da de alta un bien cultural en el acervo patrimonial. Si `estado` se omite, toma `EN_DEPOSITO` por defecto.
 
 #### Request Body (`PiezaFisicaCreateRequestDTO`):
 ```json
@@ -100,7 +102,8 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
   "nombre": "Acta Fundacional del Instituto",
   "descripcion": "Manuscrito en papel de lino con firmas de miembros fundadores",
   "fechaIngreso": "2026-03-15",
-  "tipoMaterial": "Documento Papel"
+  "tipoMaterial": "Documento Papel",
+  "estado": "EN_DEPOSITO"
 }
 ```
 
@@ -113,6 +116,7 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
   "descripcion": "Manuscrito en papel de lino con firmas de miembros fundadores",
   "fechaIngreso": "2026-03-15",
   "tipoMaterial": "Documento Papel",
+  "estado": "EN_DEPOSITO",
   "cantidadDigitalizaciones": 0
 }
 ```
@@ -122,7 +126,7 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
 ### 6.2. Consultar Pieza Física con Digitalizaciones (Detalle Completo)
 
 - **Endpoint:** `GET /api/v1/piezas-fisicas/1`
-- **Descripción:** Retorna la información de la pieza física junto al listado de sus digitalizaciones asociadas.
+- **Descripción:** Retorna la información de la pieza física junto al listado de sus digitalizaciones y tags asociados.
 
 #### Response Body (`200 OK` - `PiezaFisicaDetalleResponseDTO`):
 ```json
@@ -133,13 +137,19 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
   "descripcion": "Manuscrito en papel de lino con firmas de miembros fundadores",
   "fechaIngreso": "2026-03-15",
   "tipoMaterial": "Documento Papel",
+  "estado": "EN_DEPOSITO",
   "digitalizaciones": [
     {
       "id": 10,
+      "piezaFisicaId": 1,
       "urlRecurso": "https://storage.archivo-digital.org/fondos/inv-0042-scan-hi.pdf",
       "descripcion": "Escaneo color alta resolución 600 DPI",
       "fechaDigitalizacion": "2026-04-01T14:30:00",
-      "tags": ["MANUSCRITO", "SIGLO_XX", "ACTA"]
+      "tags": [
+        { "id": 1, "nombre": "MANUSCRITO" },
+        { "id": 2, "nombre": "SIGLO_XX" },
+        { "id": 3, "nombre": "ACTA" }
+      ]
     }
   ]
 }
@@ -150,15 +160,13 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
 ### 6.3. Cargar Digitalización a una Pieza Física
 
 - **Endpoint:** `POST /api/v1/piezas-fisicas/1/digitalizaciones`
-- **Descripción:** Vincula un nuevo archivo digital a la pieza física indicada en la ruta.
+- **Descripción:** Vincula un nuevo archivo digital (URL HTTP o HTTPS válida) a la pieza física indicada en la ruta. La fecha de digitalización se asigna automáticamente.
 
 #### Request Body (`DigitalizacionCreateRequestDTO`):
 ```json
 {
   "urlRecurso": "https://storage.archivo-digital.org/fondos/inv-0042-fotografia.jpg",
-  "descripcion": "Toma fotográfica de dorso del documento",
-  "fechaDigitalizacion": "2026-04-02T10:15:00",
-  "tags": ["FOTOGRAFIA", "DORSO"]
+  "descripcion": "Toma fotográfica de dorso del documento"
 }
 ```
 
@@ -170,34 +178,47 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
   "urlRecurso": "https://storage.archivo-digital.org/fondos/inv-0042-fotografia.jpg",
   "descripcion": "Toma fotográfica de dorso del documento",
   "fechaDigitalizacion": "2026-04-02T10:15:00",
-  "tags": [
-    { "id": 4, "nombre": "FOTOGRAFIA" },
-    { "id": 5, "nombre": "DORSO" }
-  ]
+  "tags": []
 }
 ```
 
 ---
 
-### 6.4. Crear Tag Administrable
+### 6.4. Administrar Tags Dinámicos (`POST`, `GET`, `PUT`, `DELETE`)
 
-- **Endpoint:** `POST /api/v1/tags`
-- **Descripción:** Crea una nueva etiqueta para catalogación dinámica en tiempo de ejecución.
-
-#### Request Body (`TagCreateRequestDTO`):
+#### Crear Tag (`POST /api/v1/tags`)
+Request (`TagCreateRequestDTO`):
 ```json
 {
   "nombre": "RESTAURADO"
 }
 ```
-
-#### Response Body (`201 Created` - `TagResponseDTO`):
+Response (`201 Created` - `TagResponseDTO`):
 ```json
 {
   "id": 7,
   "nombre": "RESTAURADO"
 }
 ```
+
+#### Renombrar Tag (`PUT /api/v1/tags/7`)
+Request (`TagCreateRequestDTO`):
+```json
+{
+  "nombre": "RESTAURADO_2026"
+}
+```
+Response (`200 OK` - `TagResponseDTO`):
+```json
+{
+  "id": 7,
+  "nombre": "RESTAURADO_2026"
+}
+```
+
+#### Eliminar Tag (`DELETE /api/v1/tags/7`)
+- Desasocia el tag de todas las digitalizaciones que lo referencien antes de eliminarlo para preservar integridad referencial en `digitalizacion_tag`.
+- Response: **`204 No Content`** (sin cuerpo).
 
 ---
 
@@ -222,9 +243,7 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
   "descripcion": "Toma fotográfica de dorso del documento",
   "fechaDigitalizacion": "2026-04-02T10:15:00",
   "tags": [
-    { "id": 4, "nombre": "FOTOGRAFIA" },
-    { "id": 5, "nombre": "DORSO" },
-    { "id": 7, "nombre": "RESTAURADO" }
+    { "id": 7, "nombre": "RESTAURADO_2026" }
   ]
 }
 ```
@@ -247,6 +266,7 @@ Todas las respuestas de error retornan un payload con la siguiente estructura (`
       "descripcion": "Manuscrito en papel de lino con firmas de miembros fundadores",
       "fechaIngreso": "2026-03-15",
       "tipoMaterial": "Documento Papel",
+      "estado": "EN_DEPOSITO",
       "cantidadDigitalizaciones": 2
     }
   ],

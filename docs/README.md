@@ -7,7 +7,8 @@ Bienvenido al directorio de documentación técnica del proyecto **Archivo Digit
 | Documento | Descripción |
 |---|---|
 | [`api.md`](api.md) | Especificación de la API REST, endpoints, DTOs de request/response y códigos de estado HTTP. |
-| [`test.md`](test.md) | Estrategia de pruebas, convenciones, matriz de casos de prueba y comandos de ejecución. |
+| [`test.md`](test.md) | Estrategia de pruebas, convenciones, matriz real de cobertura (74 tests) y comandos de ejecución. |
+| [`guia-demo-bot.md`](guia-demo-bot.md) | Guía rápida para levantar y demostrar el Bot de Telegram en vivo. |
 | [`diagramas/`](diagramas/README.md) | Espacio centralizado para los diagramas requeridos por la cátedra. |
 
 ### Diagramas de Diseño y Arquitectura
